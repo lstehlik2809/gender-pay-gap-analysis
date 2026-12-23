@@ -28,7 +28,11 @@ function assign(key,val){
   controls();render();$(key).focus({preventScroll:true});
 }
 function controls(){
-  $('controls').innerHTML=select('mode','Chart type',modes)+['x','y','fill','facet'].map(mapping).join('')+select('order','Category order',list(['Natural','Reverse','Most employees','Highest median']));
+  const scatter=(s.mode==='auto'?possible()[0]:s.mode)==='point';
+  const analysis=scatter?`<label class="fitToggle"><input type="checkbox" id="regression" ${s.smooth?'checked':''}> Linear regression<small>Pearson r, slope &amp; 95% CrI</small></label>`:
+    select('order','Category order',list(['Natural','Reverse','Most employees','Highest median']));
+  $('controls').innerHTML=select('mode','Chart type',modes)+['x','y','fill','facet'].map(mapping).join('')+analysis;
+  if(scatter)$('regression').onchange=e=>{s.smooth=e.target.checked;view(true)};
   $('extra').innerHTML=Object.keys(roles).slice(4).map(mapping).join('');
   for(const el of document.querySelectorAll('aside select')){
     el.onchange=()=>assign(el.id,el.value);
@@ -111,16 +115,19 @@ $('options').onclick=()=>{
     opt('legend','Legend',['Top','Bottom','Hidden'])+opt('columns','Facet columns',[1,2,3,4])+
     opt('stat','Bars, lines & areas',['Mean','Median','Sum','Count'])+opt('position','Bars & histograms',['Dodge','Stack','Share'])+
     opt('scale','Violin scaling',['Width','Count','Area'])+opt('adjust','Density bandwidth',[0.5,0.75,1,1.5,2,3])+
-    opt('bins','Histogram bins',[5,10,15,20,25,30,40,50])+toggle('smooth','Linear fit on scatter plots')+'</div>'+
+    opt('bins','Histogram bins',[5,10,15,20,25,30,40,50])+toggle('smooth','Linear regression on scatter plots')+'</div>'+
     toggle('flip','Flip coordinates')+'<p>On narrow screens distributions and bars run horizontally by default. Flipping reverses that choice.</p><button id="apply" class="primary">Apply changes</button>');
   $('apply').onclick=()=>{
     for(const el of $('content').querySelectorAll('select,input'))s[el.id]=el.type==='checkbox'?el.checked:typeof s[el.id]==='number'?+el.value:el.value.trim();
-    closeDialog();render();
+    closeDialog();controls();render();
   };
 };
-$('help').onclick=()=>modal('How to explore',`<p>Start with the paired violins. Each shape shows the distribution of base pay for one gender in one job. Compare the median dots and the employee counts before drawing conclusions.</p>
+$('help').onclick=()=>modal('How to explore',`<p>Start with the paired violins. Each shape shows the distribution of base pay for one gender in one job. The dots mark medians. The bars below or beside the violins compare employee counts on the same scale across jobs. Each number is the count for that group.</p>
 <h3>Build a chart</h3><p>Drag a field to an axis or use the menus. Clear the mappings to start with automatic chart selection. One number gives a histogram, one category gives counts, two numbers give a scatter plot and two categories give a heatmap. Pair a category and a number to compare summaries or distributions.</p>
 <p>Fill separates categories. Use more mappings for outlines, point sizes, groups and a grid of panels. Facet wraps panels automatically. Row and column facets replace it. Hover, tap or focus marks for details. Use Data for exact values.</p>
+<h3>Linear regression</h3><p>Choose two numeric fields, for example Age on X and Base pay on Y, and select Linear regression. Each line uses the filtered employees in one combination of fill, outline, group and facet. Point size does not weight the fit. Flipping the display keeps the model of Y on X.</p>
+<p>Pearson’s r describes the correlation. The slope b estimates the change in mean Y for one more unit of X. The 95% credible interval (CrI) covers the central 95% of the posterior for b. It describes uncertainty in the slope, not the range of individual pay.</p>
+<p>Each group has its own intercept, slope and residual variance. The model assumes independent normal errors with constant variance and a flat prior on the intercept, slope and log variance. The slope posterior is Student t with n − 2 degrees of freedom. An interval needs at least three observations, variation in X and nonzero residual variation. Correlation needs variation in both fields.</p>
 <h3>About the data</h3><p>Each row represents one employee in Glassdoor’s illustrative sample. Base pay and bonus are separate amounts in US dollars. Performance and seniority are ordered from 1 to 5. Education runs from High School through College and Masters to PhD.</p>
 <p>Filters apply to the entire sample and all exports. Reset restores the opening chart. Export &amp; code includes the selected rows and R code for further analysis.</p>`);
 function table(){

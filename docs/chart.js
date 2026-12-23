@@ -66,6 +66,8 @@ function draw(){
   const palette=palettes[s.palette],paint=(r,k)=>k?palette[levels[k].indexOf(r[k])]:palette[0];
   const color=r=>paint(r,s.fill||s.color||s.group),stroke=r=>s.color?paint(r,s.color):d3.color(color(r)).darker(.6).toString();
   const lines=mode==='line'||mode==='area',scatter=mode==='point';
+  const fits=scatter&&s.smooth;
+  const counts=dist&&cat&&enc.length===1&&enc[0]==='gender'&&s.fill==='gender';
   const agg=(a,k)=>!k||s.stat==='Count'?a.length:({Mean:d3.mean,Median:d3.median,Sum:d3.sum})[s.stat](a,r=>r[k]);
   if(bar&&value&&['Mean','Median'].includes(s.stat)&&s.position!=='Dodge')
     return message('Use Dodge to compare means or medians. To stack groups or show shares, choose Count or Sum in plot options.');
@@ -139,7 +141,18 @@ function draw(){
       }
     }else for(const a of grouped(p.a,enc)){
       let it={a,r:a[0]};p.items.push(it);
-      if(kde){
+      if(fits){
+        it.fit=regression(a,s.x,s.y);
+        it.group=enc.map(k=>(['perfEval','seniority'].includes(k)?names[k]+' ':'')+it.r[k]).join(' · ')||'All';
+        it.ink=d3.color(paint(it.r,enc[0]||s.fill||s.color||s.group)).darker(.45).toString();
+        it.dash=enc.length>1?['','8 3','3 3','9 3 2 3','2 2'][levels[enc[1]].indexOf(it.r[enc[1]])%5]:'';
+        const {intercept,slope}=it.fit;
+        if(slope!=null){
+          it.ends=d3.extent(a,d=>d[s.x]).map(x=>[x,intercept+slope*x]);
+          for(const [,y] of it.ends){yd[0]=Math.min(yd[0],y);yd[1]=Math.max(yd[1],y)}
+        }
+        report.push({...Object.fromEntries(labels.map(k=>[k,it.r[k]])),x:s.x,y:s.y,...it.fit});
+      }else if(kde){
         it.curve=density(a.map(r=>r[value]));yd[1]=Math.max(yd[1],d3.max(it.curve,d=>d[1])||0);
       }else if(lines){
         it.curve=[...d3.group(a,r=>r[s.x])].sort((a,b)=>a[0]-b[0]).map(([x,g])=>{
@@ -152,6 +165,7 @@ function draw(){
   if(start)yd[0]=0;
   const widen=d=>d[0]===d[1]?[Math.max(0,d[0]-1),d[1]+1]:d;
   if(!xb)xd=widen(xd);if(!yb)yd=widen(yd);
+  const largestCount=counts?d3.max(report,d=>d.n):0;
   const slotCount=parts*((dist||s.position==='Dodge')?groups.length:1);
   const minBand=dist?29:bar?14:hist?4:0;
   const marginL=flip&&xb||!flip&&yb?Math.min(146,width*.34):72;
@@ -159,7 +173,9 @@ function draw(){
   const pw=Math.max(cols>1?305:240,Math.floor(width/cols),!flip?needed+marginL+18:0,tile&&cat?(flip?yd:xd).length*78+marginL+18:0);
   let ph=Math.max(panels.length>1?260:340,flip?needed:0,tile&&cat?(flip?xd:yd).length*33:0);
   if(pw*cols>6000||ph*nb>12000||pw*cols*ph*nb>20000000)return message('Too many groups to compare at once. Remove a mapping or filter some categories.');
-  const W=pw*cols,plotW=pw-marginL-(flip&&dist?43:23),plotH=ph;
+  const countWidth=Math.min(132,Math.max(74,Math.floor(pw*.22)));
+  const W=pw*cols,plotW=pw-marginL-(flip&&dist?(counts?countWidth:43):23);
+  const plotH=counts&&!flip&&ph>=340?ph-40:ph;
   const svg=d3.select('#plot').append('svg').attr('xmlns','http://www.w3.org/2000/svg').attr('width',W).attr('font-family','Segoe UI, Arial, sans-serif').attr('font-size',13).attr('fill','#172e36').attr('role','group');
   const label=(g,x,y,t,anchor='start',size=13,bold=400,c='#243d46')=>g.append('text').attr('x',x).attr('y',y).attr('text-anchor',anchor).attr('font-size',size).attr('font-weight',bold).attr('fill',c).text(t);
   const wrap=(t,limit)=>String(t).split(' ').reduce((a,v)=>{
@@ -167,7 +183,7 @@ function draw(){
     while(v.length>limit){a[a.length-1]+=v.slice(0,limit);a.push('');v=v.slice(limit)}
     a[a.length-1]=(a.at(-1)+' '+v).trim();return a;
   },['']);
-  const title=s.title||((dist?names[value]:bar?(!value||s.stat==='Count'?nLabel:s.stat+' '+names[value].toLowerCase()):hist||kde?names[value]+' distribution':tile?'Employee counts':names[s.y]+' vs. '+names[s.x])+
+  const title=s.title||((dist?names[value]+(counts?' and headcount':''):bar?(!value||s.stat==='Count'?nLabel:s.stat+' '+names[value].toLowerCase()):hist||kde?names[value]+' distribution':tile?'Employee counts':names[s.y]+' vs. '+names[s.x])+
     (dist||bar||hist||kde||tile?' by '+unique([cat,...(tile?[s.x,s.y]:enc),...facets]).map(k=>names[k].toLowerCase()).join(' and '):'')).replace(/ by $/,'');
   svg.attr('aria-label',title);
   let top=0;
@@ -194,10 +210,35 @@ function draw(){
   if(s.legend==='Top'&&(s.fill||s.color||s.group||tile||scatter&&s.size))legend();
   top+=16;
   const gap=facets.length?29:0,under=(!flip&&xb||flip&&yb)?90:58;
-  const cellH=plotH+gap+under;
+  const strip=counts&&!flip?40:0;
+  const cellH=plotH+gap+under+strip;
+  // Lay out statistics inside each panel so they survive SVG, PNG and slide export.
+  const rowHeights=Array(nb).fill(cellH);
+  if(fits)for(const p of panels){
+    p.items.sort((a,b)=>series(a.r)-series(b.r));
+    const fitWidth=pw-18;
+    p.table=fitWidth>=470&&p.items.every(it=>
+      it.group.length*7.5<fitWidth*.26-32&&
+      coefficient(it.fit.slope).length*8<fitWidth*.17-8&&
+      (it.fit.status||fitLabel(it.fit)[3].slice(9)).length*7.4<fitWidth*.34-8);
+    let offset=p.table?24:0;
+    for(const it of p.items){
+      const [n,r,b,ci]=fitLabel(it.fit);
+      const limit=Math.floor((pw-62)/7.6);
+      it.lines=p.table?[it.group]:[
+        ...wrap(it.group+' · '+n,limit),r+'  ·  '+b,...wrap(ci,limit)
+      ];
+      it.offset=offset;offset+=it.lines.length*18+10;
+    }
+    rowHeights[p.row]=Math.max(rowHeights[p.row],cellH+offset+10);
+  }
+  const totalHeight=d3.sum(rowHeights);
+  if(totalHeight>15000||totalHeight*W>24000000){
+    svg.remove();return message('Too many fits to display. Filter some categories or remove a mapping.');
+  }
   const tick=v=>share?d3.format('.0%')(v):v>=1000?d3.format('~s')(v):v&&v<.001?v.toExponential(1):fmt(v);
   for(const p of panels){
-    const g=svg.append('g').attr('transform',`translate(${pw*p.col+marginL},${top+gap+plotH+cellH*p.row+8})`);
+    const g=svg.append('g').attr('transform',`translate(${pw*p.col+marginL},${top+gap+plotH+d3.sum(rowHeights.slice(0,p.row))+8})`);
     if(p.desc)label(g,(plotW-marginL+20)/2,-plotH-15,p.desc,'middle',13,650);
     function scale(dom,band,vert,zero){
       let len=vert?plotH:plotW;
@@ -219,12 +260,33 @@ function draw(){
         let z=a(v)+(band?a.bandwidth()/2:0);
         if(!band&&s.theme!=='Minimal')g.append('path').attr('d',vert?`M0,${z}h${plotW}`:`M${z},0v-${plotH}`).attr('stroke','#dae3e1');
         let words=band?wrap(v,Math.max(7,Math.floor((vert?marginL-19:a.bandwidth()-3)/6.7))):[isY?tick(v):v>=1000?d3.format('~s')(v):fmt(v)];
-        words.forEach((t,i)=>label(g,vert?-10:z,vert?z+4+14*(i-(words.length-1)/2):((dist&&!flip)?37:20)+14*i,t,vert?'end':'middle',12,band?550:400));
+        words.forEach((t,i)=>label(g,vert?-10:z,vert?z+4+14*(i-(words.length-1)/2):((dist&&!flip)?37+strip:20)+14*i,t,vert?'end':'middle',12,band?550:400));
       }
       if(lab){
-        const t=label(g,vert?0:plotW/2,vert?0:under-14,lab,'middle',13,600);
+        const t=label(g,vert?0:plotW/2,vert?0:under+strip-14,lab,'middle',13,600);
         if(vert)t.attr('transform',`translate(${-marginL+12},${-plotH/2}) rotate(-90)`);
         if(t.node().getComputedTextLength()>(vert?plotH:plotW))t.attr('textLength',(vert?plotH:plotW)-4).attr('lengthAdjust','spacingAndGlyphs');
+      }
+    }
+    if(counts){
+      const head=flip?plotW+countWidth/2:-8;
+      if(flip)label(g,head,-plotH-1,'Employees','middle',12,600);
+      else{
+        label(g,head,18,'Employees','end',12,650);
+        groups.forEach((r,j)=>label(g,head,37+j*20,r.gender,'end',13,650,d3.color(color(r)).darker(.5)));
+      }
+      for(const category of order)for(const [j,r] of groups.entries()){
+        const match=p.items.find(it=>key(it.r)===category&&it.j===j);
+        if(!match&&!p.items.some(it=>key(it.r)===category))continue;
+        const n=match?.a.length||0;
+        const cell=flip?countWidth:X.bandwidth();
+        const left=flip?plotW+10:X(category)+6;
+        const y=flip?X(category)+X.bandwidth()*(j+.5)/groups.length:32+j*20;
+        const length=Math.max(16,cell-(flip?46:41)),ink=color(r);
+        const row=g.append('g').attr('class','headcount').attr('aria-label',category+' · '+r.gender+' · '+n+' employees');
+        row.append('rect').attr('x',left).attr('y',y-5).attr('width',length).attr('height',10).attr('fill','#edf1f0');
+        row.append('rect').attr('x',left).attr('y',y-5).attr('width',length*n/largestCount).attr('height',10).attr('fill',ink);
+        label(row,left+length+29,y+5,fmt(n),'end',14,700,d3.color(ink).darker(.5));
       }
     }
     for(let it of p.items){
@@ -253,22 +315,13 @@ function draw(){
             v.filter(n=>n<low||n>high).forEach(n=>mark(dot(x,Y(n),2.6,c),tip+'\nOutlier · '+fmt(n)));
           }
           mark(dot(x,Y(median),4,'white').attr('stroke',edge).attr('stroke-width',2),tip);
-          label(g,flip?plotW+32:x,flip?x+4:16,fmt(n),flip?'end':'middle',12,700,d3.color(c).darker(.55));
+          if(!counts)label(g,flip?plotW+32:x,flip?x+4:16,fmt(n),flip?'end':'middle',12,700,d3.color(c).darker(.55));
         }else{
           let detail=hist?describe(value)+' · '+fmt(it.left)+' – '+fmt(it.right):'';
           mark(rect(x-w,Y(it.base),x+w,Y(it.end),c).attr('stroke',s.color?edge:'none'),[desc,detail,yl+' · '+(share?d3.format('.1%')(it.end-it.base):fmt(it.val)),'n = '+a.length].filter(Boolean).join('\n'));
         }
       }else if(scatter){
         const radius=s.size?d3.scaleSqrt().domain(extent(s.size)).range([2.5,9]):()=>3.8;
-        if(s.smooth){
-          const mx=d3.mean(a,d=>d[s.x]),my=d3.mean(a,d=>d[s.y]),den=d3.sum(a,d=>(d[s.x]-mx)**2);
-          if(den){
-            const m=d3.sum(a,d=>(d[s.x]-mx)*(d[s.y]-my))/den;
-            const [lo,hi]=d3.extent(a,d=>d[s.x]);
-            const ends=[lo,hi].map(x=>{let y=Math.max(yd[0],Math.min(yd[1],my+m*(x-mx)));return [X(m?mx+(y-my)/m:x),Y(y)]});
-            line(...ends,edge,2);
-          }
-        }
         for(const d of a)mark(dot(X(d[s.x]),Y(d[s.y]),radius(d[s.size]),color(d)).attr('fill-opacity',.52).attr('stroke',stroke(d)),describeRow(d,keys));
       }else{
         const points=it.curve.map(([v,d])=>[X(v),Y(d)]);
@@ -279,10 +332,32 @@ function draw(){
         if(lines)it.curve.forEach(([x,y,n])=>mark(dot(X(x),Y(y),3,c),desc+'\n'+xl+' · '+fmt(x)+'\n'+yl+' · '+fmt(y)+'\nn = '+n));
       }
     }
+    const fitColumns=[.34,.49,.65,.99].map(pos=>(pw-18)*pos);
+    if(p.table){
+      const head=g.append('g').attr('transform',`translate(${-marginL+3},${under+10})`);
+      label(head,34,2,enc.length===1?names[enc[0]]:'Group','start',12,600);
+      ['n','Pearson r','Slope b','95% CrI for b'].forEach((v,i)=>label(head,fitColumns[i],2,v,'end',12,600));
+    }
+    if(fits)for(const it of p.items){
+      if(it.ends){
+        const ends=it.ends.map(([x,y])=>[X(x),Y(y)]);
+        line(...ends,'white',5).attr('stroke-opacity',.85).attr('pointer-events','none');
+        line(...ends,it.ink,2.7).attr('class','fit').attr('stroke-dasharray',it.dash||null).attr('pointer-events','none');
+      }
+      const block=g.append('g').attr('class','estimate').attr('transform',`translate(${-marginL+3},${under+it.offset+10})`);
+      block.append('path').attr('d','M0,-14H'+(pw-12)).attr('stroke','#d8e0de');
+      block.append('path').attr('d','M1,0H26').attr('stroke',it.ink).attr('stroke-width',3).attr('stroke-dasharray',it.dash||null);
+      if(p.table){
+        const {n,pearson_r:r,slope,lower95,upper95,status}=it.fit;
+        const values=[fmt(n),r==null?'—':r.toFixed(3),coefficient(slope),status||'['+coefficient(lower95)+', '+coefficient(upper95)+']'];
+        values.forEach((v,i)=>label(block,fitColumns[i],4,v,'end',13,i===2?650:450));
+      }
+      it.lines.forEach((v,i)=>label(block,34,4+18*i,v,'start',13,i?450:600,i?'#243d46':it.ink));
+    }
   }
-  top+=cellH*nb+6;
+  top+=totalHeight+6;
   if(s.legend==='Bottom')legend();
-  const guide={violin:'Dots mark medians. Numbers show employee counts. Wider sections indicate more observations near that value.',box:'Boxes show the middle 50%, dots inside mark medians. Whiskers extend to observations within 1.5 IQR. Numbers show counts.',bar:'Bar lengths show '+yl.toLowerCase()+'.',hist:'Equal-width bins include their lower bound. The last bin also includes the maximum.',density:'Each curve shows an estimated probability density with Gaussian smoothing.',point:'Each point represents one employee.'+(s.smooth?' Lines show linear fits.':''),line:'Points show '+yl.toLowerCase()+' at each observed X value.',area:'Areas show '+yl.toLowerCase()+' at each observed X value.',tile:'Cells show employee counts for each pair of values. Blank cells have no observations. Heatmaps use counts for color and ignore other group mappings.'}[mode];
+  const guide=counts?'Dots mark medians. Bar lengths compare the numbers of female and male employees on a common scale.':{violin:'Dots mark medians. Numbers show employee counts. Wider sections indicate more observations near that value.',box:'Boxes show the middle 50%, dots inside mark medians. Whiskers extend to observations within 1.5 IQR. Numbers show counts.',bar:'Bar lengths show '+yl.toLowerCase()+'.',hist:'Equal-width bins include their lower bound. The last bin also includes the maximum.',density:'Each curve shows an estimated probability density with Gaussian smoothing.',point:'Each point represents one employee.'+(fits?' Lines fit '+names[s.y].toLowerCase()+' on '+names[s.x].toLowerCase()+'. Pearson’s r measures correlation. The slope b is in '+(s.y==='age'?'years':'USD')+' per '+(s.x==='age'?'year':'USD')+'. The 95% credible interval is for b. See How to explore for assumptions.':''),line:'Points show '+yl.toLowerCase()+' at each observed X value.',area:'Areas show '+yl.toLowerCase()+' at each observed X value.',tile:'Cells show employee counts for each pair of values. Blank cells have no observations. Heatmaps use counts for color and ignore other group mappings.'}[mode];
   paragraph(s.caption,13);
   svg.attr('height',top+5);
   info={mode,title,guide,W,H:top+5,flip,cat,value,labels,facets,enc,order,xd,yd};

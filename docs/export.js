@@ -27,7 +27,36 @@ function rCode(){
   if(mode==='point'){
 
     layers.push(s.size?'geom_point(aes(size = '+s.size+'), alpha = 0.6)':'geom_point(alpha = 0.6)');
-    if(s.smooth)layers.push('geom_smooth(method = "lm", formula = y ~ x, se = FALSE)');
+    if(s.smooth){
+      const keys=unique([...facets,...enc]);
+      code.push(`
+# Gaussian model, flat prior on intercept, slope and log variance.
+# Equal-tailed 95% posterior interval for the slope.
+fit_group <- function(g) {
+  x <- g$${s.x}
+  y <- g$${s.y}
+  n <- length(x)
+  out <- data.frame(n=n, pearson_r=NA_real_, intercept=NA_real_,
+                    slope=NA_real_, lower95=NA_real_, upper95=NA_real_)
+  if (length(unique(x)) < 2) return(out)
+  if (sd(y) > 0) out$pearson_r <- cor(x, y)
+  model <- lm(y ~ x)
+  out$intercept <- coef(model)[1]
+  out$slope <- coef(model)[2]
+  if (n > 2 && deviance(model) > 64 * .Machine$double.eps^2 * sum((y-mean(y))^2)) {
+    se <- sqrt(deviance(model) / (n-2) / sum((x-mean(x))^2))
+    out$lower95 <- out$slope - qt(.975, n-2) * se
+    out$upper95 <- out$slope + qt(.975, n-2) * se
+  }
+  out
+}`);
+      if(keys.length)code.push(`groups <- c(${keys.map(k=>q(k)).join(', ')})
+fits <- do.call(rbind, lapply(split(d, d[groups], drop=TRUE), function(g)
+  cbind(g[1, groups, drop=FALSE], fit_group(g))))`);
+      else code.push('fits <- fit_group(d)');
+      code.push('print(fits, row.names=FALSE)');
+      layers.push('geom_smooth(method = "lm", formula = y ~ x, se = FALSE)');
+    }
   }
   if(mode==='violin')layers.push(`geom_violin(scale = "${s.scale.toLowerCase()}", adjust = ${s.adjust}, alpha = 0.75)`,'stat_summary(fun = median, geom = "point", position = position_dodge(0.9), shape = 21, fill = "white")');
   if(mode==='box')layers.push('geom_boxplot(alpha = 0.7)');
