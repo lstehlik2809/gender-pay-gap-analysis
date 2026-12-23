@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+<title>Gender pay gap explorer · Luděk Stehlík</title>
+<meta name="description" content="Explore pay distributions, bonuses and employee representation with an interactive chart builder and Glassdoor’s sample data.">
+<link rel="stylesheet" href="style.css">
+<script defer src="vendor/d3.min.js"></script>
+<script defer src="vendor/pptxgen.bundle.js"></script>
+<script defer src="data.js"></script>
+<script defer src="chart.js"></script>
+<script defer src="app.js"></script>
+<script defer src="export.js"></script>
+</head>
+<body>
+<header>
+<div class="brand"><svg width="35" height="32" aria-hidden="true" fill="#08786c"><circle cx="4" cy="21" r="3"/><circle cx="12" cy="12" r="4"/><circle cx="11" cy="27" r="2"/><circle cx="20" cy="21" r="5"/><circle cx="23" cy="5" r="3"/><circle cx="31" cy="14" r="3" fill="#c65327"/></svg>People Analytics<span>Luděk Stehlík</span></div>
+<nav><button id="help">How to explore</button><a href="https://blog-about-people-analytics.netlify.app/posts/2021-01-29-paygap/" target="_blank" rel="noopener">Read the post ↗</a></nav>
+</header>
+<main>
+<div class="intro"><div><h1>Gender pay gap explorer</h1>
+<p>Compare pay and representation across jobs in a sample of 1,000 employees.</p></div>
+<div class="actions"><button id="reset">↺ Reset</button><button id="filters">Filters</button><button id="export" class="primary">Export &amp; code ↓</button></div></div>
+<section class="workspace" aria-label="Chart builder">
+<div id="fields"><span>Drag a field or select it below</span></div>
+<div class="body">
+<aside>
+<div class="row"><b>Chart builder</b><button id="clear">Clear</button></div>
+<div id="controls"></div>
+<details id="more"><summary>More mappings</summary><div id="extra"></div></details>
+<button id="options">Labels &amp; plot options</button>
+</aside>
+<article>
+<div class="row toolbar"><div class="tabs"><button id="graph" aria-pressed="true">Chart</button><button id="table" aria-pressed="false">Data</button></div><div id="count" role="status"></div></div>
+<div id="scope"></div>
+<div id="plot" tabindex="0" aria-label="Plot area"></div>
+<div id="grid" hidden></div>
+<p id="guide"></p>
+</article>
+</div>
+</section>
+<noscript>Enable JavaScript to build charts from the sample data.</noscript>
+</main>
+<footer><span>Source &nbsp; <a href="https://www.kaggle.com/datasets/nilimajauhari/glassdoor-analyze-gender-pay-gap" target="_blank" rel="noopener">Glassdoor sample data ↗</a></span><span>Unadjusted comparisons. Differences alone don’t establish why pay varies.</span><a href="https://github.com/lstehlik2809/gender-pay-gap-analysis" target="_blank" rel="noopener">GitHub ↗</a></footer>
+<dialog id="dialog" aria-labelledby="heading"><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close">✕</button></div><div id="content"></div></dialog>
+<div id="tip" hidden></div>
+</body></html>
