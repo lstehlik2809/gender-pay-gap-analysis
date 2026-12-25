@@ -62,7 +62,7 @@ fits <- do.call(rbind, lapply(split(d, d[groups], drop=TRUE), function(g)
   if(mode==='box')layers.push('geom_boxplot(alpha = 0.7)');
   if(mode==='hist')layers.push(`geom_histogram(bins = ${s.bins}, position = ${position})`);
   if(mode==='density')layers.push(`geom_density(adjust = ${s.adjust}, alpha = 0.3)`);
-  if(mode==='tile')layers.push('geom_tile(aes(fill = after_stat(n)), stat = "sum")','scale_fill_gradient(low = "#d8ebe9", high = "#08796e")');
+  if(mode==='tile')layers.push('geom_tile(aes(fill = after_stat(n)), stat = "sum")','scale_fill_gradient(low = "#e5f1f5", high = "#155d73")');
   if(bar&&(!value||s.stat==='Count'))layers.push('geom_bar(position = '+position+')');
   else if(bar||line){
     let x=bar?cat:s.x,y=bar?value:s.y;

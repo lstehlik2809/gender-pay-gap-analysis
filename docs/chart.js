@@ -1,6 +1,6 @@
 'use strict';
 const palettes={
-  'Teal & amber':['#08796e','#c65922','#506bb1','#8b5096','#84721f','#447e99','#ae4264','#597837','#675748','#5e558e'],
+  'Teal & amber':['#155d73','#ad491c','#506bb1','#8b5096','#84721f','#447e99','#ae4264','#006d59','#675748','#5e558e'],
   'Blue & red':['#2867a0','#b54443','#1b857b','#9069a3','#a47321','#5a732d','#a8427d','#656584','#83543a','#447783'],
   'Purple & green':['#784e99','#268052','#b65029','#397eb2','#a73865','#8a7915','#2a7776','#974b40','#6966b0','#646554']
 };
@@ -176,7 +176,7 @@ function draw(){
   const countWidth=Math.min(132,Math.max(74,Math.floor(pw*.22)));
   const W=pw*cols,plotW=pw-marginL-(flip&&dist?(counts?countWidth:43):23);
   const plotH=counts&&!flip&&ph>=340?ph-40:ph;
-  const svg=d3.select('#plot').append('svg').attr('xmlns','http://www.w3.org/2000/svg').attr('width',W).attr('font-family','Segoe UI, Arial, sans-serif').attr('font-size',13).attr('fill','#172e36').attr('role','group');
+  const svg=d3.select('#plot').append('svg').attr('xmlns','http://www.w3.org/2000/svg').attr('width',W).attr('font-family','Segoe UI, Arial, sans-serif').attr('font-size',13).attr('fill','#182f3b').attr('role','group');
   const label=(g,x,y,t,anchor='start',size=13,bold=400,c='#243d46')=>g.append('text').attr('x',x).attr('y',y).attr('text-anchor',anchor).attr('font-size',size).attr('font-weight',bold).attr('fill',c).text(t);
   const wrap=(t,limit)=>String(t).split(' ').reduce((a,v)=>{
     if((a.at(-1)+' '+v).length>limit&&a.at(-1))a.push('');
@@ -206,7 +206,7 @@ function draw(){
     }
     if(scatter&&s.size)entry('Size · '+describe(s.size));
   }
-  function heat(n){return d3.interpolateRgb('#d8ebe9',palette[0])(.2+.8*n/peak)}
+  function heat(n){return d3.interpolateRgb('#e5f1f5',palette[0])(.2+.8*n/peak)}
   if(s.legend==='Top'&&(s.fill||s.color||s.group||tile||scatter&&s.size))legend();
   top+=16;
   const gap=facets.length?29:0,under=(!flip&&xb||flip&&yb)?90:58;
@@ -252,13 +252,13 @@ function draw(){
     const line=(a,b,c,w=1)=>g.append('path').attr('d',path([a,b])).attr('fill','none').attr('stroke',c).attr('stroke-width',w);
     const dot=(x,y,r,c)=>{let [cx,cy]=pos(x,y);return g.append('circle').attr('cx',cx).attr('cy',cy).attr('r',r).attr('fill',c)};
     const rect=(x1,y1,x2,y2,c)=>{let [x,y]=pos(x1,y1),[u,v]=pos(x2,y2);return g.append('rect').attr('x',Math.min(x,u)).attr('y',Math.min(y,v)).attr('width',Math.abs(u-x)).attr('height',Math.abs(v-y)).attr('fill',c)};
-    if(s.theme==='Grid')rect(...pos(0,0),...pos(plotW,-plotH),'#f3f6f5');
+    if(s.theme==='Grid')rect(...pos(0,0),...pos(plotW,-plotH),'#f5f8fa');
     for(let [a,vert,band,isY] of [[X,flip,xb,false],[Y,!flip,yb,true]]){
       const lab=vert?(s.ylabel|| (isY?yl:xl)):(s.xlabel||(isY?yl:xl));
       const ticks=band?a.domain():a.ticks(vert?6:Math.max(2,Math.floor(plotW/83))).filter(v=>!isY||share||yl!==nLabel||Number.isInteger(v));
       for(let v of ticks){
         let z=a(v)+(band?a.bandwidth()/2:0);
-        if(!band&&s.theme!=='Minimal')g.append('path').attr('d',vert?`M0,${z}h${plotW}`:`M${z},0v-${plotH}`).attr('stroke','#dae3e1');
+        if(!band&&s.theme!=='Minimal')g.append('path').attr('d',vert?`M0,${z}h${plotW}`:`M${z},0v-${plotH}`).attr('stroke','#dfe6ea');
         let words=band?wrap(v,Math.max(7,Math.floor((vert?marginL-19:a.bandwidth()-3)/6.7))):[isY?tick(v):v>=1000?d3.format('~s')(v):fmt(v)];
         words.forEach((t,i)=>label(g,vert?-10:z,vert?z+4+14*(i-(words.length-1)/2):((dist&&!flip)?37+strip:20)+14*i,t,vert?'end':'middle',12,band?550:400));
       }
@@ -284,7 +284,7 @@ function draw(){
         const y=flip?X(category)+X.bandwidth()*(j+.5)/groups.length:32+j*20;
         const length=Math.max(16,cell-(flip?46:41)),ink=color(r);
         const row=g.append('g').attr('class','headcount').attr('aria-label',category+' · '+r.gender+' · '+n+' employees');
-        row.append('rect').attr('x',left).attr('y',y-5).attr('width',length).attr('height',10).attr('fill','#edf1f0');
+        row.append('rect').attr('x',left).attr('y',y-5).attr('width',length).attr('height',10).attr('fill','#eff5f8');
         row.append('rect').attr('x',left).attr('y',y-5).attr('width',length*n/largestCount).attr('height',10).attr('fill',ink);
         label(row,left+length+29,y+5,fmt(n),'end',14,700,d3.color(ink).darker(.5));
       }
@@ -295,7 +295,7 @@ function draw(){
         let x=X(r[s.x]),y=Y(r[s.y]),w=xb?X.bandwidth():6,h=yb?Y.bandwidth():6;
         if(!xb){x-=3;y-=3}
         mark(rect(x,y,x+w,y+h,heat(it.n)),describeRow(r,unique([...facets,s.x,s.y]))+'\nEmployees · '+it.n);
-        if(xb){let [tx,ty]=pos(x+w/2,y+h/2);label(g,tx,ty+4,fmt(it.n),'middle',13,600,it.n/peak>.55?'white':'#152b36').attr('pointer-events','none')}
+        if(xb){let [tx,ty]=pos(x+w/2,y+h/2);label(g,tx,ty+4,fmt(it.n),'middle',13,600,it.n/peak>.55?'white':'#182f3b').attr('pointer-events','none')}
       }else if(dist||bar||hist){
         const split=dist||s.position==='Dodge',step=(hist?Math.abs(X(it.right)-X(it.left)):X.bandwidth())/(split?groups.length:1);
         let x=(hist?Math.min(X(it.left),X(it.right)):X(key(r)))+step*((split?j:0)+.5);
@@ -345,7 +345,7 @@ function draw(){
         line(...ends,it.ink,2.7).attr('class','fit').attr('stroke-dasharray',it.dash||null).attr('pointer-events','none');
       }
       const block=g.append('g').attr('class','estimate').attr('transform',`translate(${-marginL+3},${under+it.offset+10})`);
-      block.append('path').attr('d','M0,-14H'+(pw-12)).attr('stroke','#d8e0de');
+      block.append('path').attr('d','M0,-14H'+(pw-12)).attr('stroke','#d6e1e6');
       block.append('path').attr('d','M1,0H26').attr('stroke',it.ink).attr('stroke-width',3).attr('stroke-dasharray',it.dash||null);
       if(p.table){
         const {n,pearson_r:r,slope,lower95,upper95,status}=it.fit;
